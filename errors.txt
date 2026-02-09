@@ -1,0 +1,12 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  PlaywrightAutomation.Core -> C:\Users\tekad\OneDrive\Documents\playwrightnet\src\PlaywrightAutomation.Core\bin\Debug\net8.0\PlaywrightAutomation.Core.dll
+  PlaywrightAutomation.UI -> C:\Users\tekad\OneDrive\Documents\playwrightnet\src\PlaywrightAutomation.UI\bin\Debug\net8.0\PlaywrightAutomation.UI.dll
+  PlaywrightAutomation.API -> C:\Users\tekad\OneDrive\Documents\playwrightnet\src\PlaywrightAutomation.API\bin\Debug\net8.0\PlaywrightAutomation.API.dll
+  PlaywrightAutomation.Tests -> C:\Users\tekad\OneDrive\Documents\playwrightnet\src\PlaywrightAutomation.Tests\bin\Debug\net8.0\PlaywrightAutomation.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:03.26

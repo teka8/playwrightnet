@@ -1,0 +1,167 @@
+name: Playwright Tests
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Test environment'
+        required: true
+        default: 'Dev'
+        type: choice
+        options:
+          - Dev
+          - Staging
+          - Production
+      browser:
+        description: 'Browser to test'
+        required: true
+        default: 'chromium'
+        type: choice
+        options:
+          - chromium
+          - firefox
+          - webkit
+          - all
+
+env:
+  DOTNET_VERSION: '8.0.x'
+  DOTNET_ENVIRONMENT: ${{ github.event.inputs.environment || 'Dev' }}
+
+jobs:
+  test:
+    name: Run Playwright Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: ${{ github.event.inputs.browser == 'all' && fromJson('["chromium", "firefox", "webkit"]') || fromJson(format('["{0}"]', github.event.inputs.browser || 'chromium')) }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v3
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Restore dependencies
+        run: dotnet restore PlaywrightAutomation.sln
+
+      - name: Build solution
+        run: dotnet build PlaywrightAutomation.sln --configuration Release --no-restore
+
+      - name: Install Playwright browsers
+        run: pwsh src/PlaywrightAutomation.Tests/bin/Release/net8.0/playwright.ps1 install --with-deps
+
+      - name: Run Smoke tests
+        run: |
+          dotnet test src/PlaywrightAutomation.Tests \
+            --configuration Release \
+            --no-build \
+            --filter "Category=Smoke" \
+            --logger "trx;LogFileName=smoke-results.trx" \
+            --logger "console;verbosity=detailed" \
+            --results-directory ./TestResults
+        env:
+          PLAYWRIGHT_BROWSER: ${{ matrix.browser }}
+          PLAYWRIGHT_HEADLESS: true
+          PLAYWRIGHT_AUTH_PASSWORD: ${{ secrets.TEST_PASSWORD }}
+          PLAYWRIGHT_AUTH_API_KEY: ${{ secrets.API_KEY }}
+
+      - name: Run Regression tests
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          dotnet test src/PlaywrightAutomation.Tests \
+            --configuration Release \
+            --no-build \
+            --filter "Category=Regression" \
+            --logger "trx;LogFileName=regression-results.trx" \
+            --results-directory ./TestResults
+        env:
+          PLAYWRIGHT_BROWSER: ${{ matrix.browser }}
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results-${{ matrix.browser }}
+          path: |
+            ./TestResults
+            ./src/PlaywrightAutomation.Tests/bin/Release/net8.0/test-artifacts
+          retention-days: 30
+
+      - name: Upload Allure results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: allure-results-${{ matrix.browser }}
+          path: ./src/PlaywrightAutomation.Tests/bin/Release/net8.0/allure-results
+          retention-days: 30
+
+      - name: Generate Allure Report
+        uses: simple-elf/allure-report-action@v1.6
+        if: always()
+        with:
+          allure_results: ./src/PlaywrightAutomation.Tests/bin/Release/net8.0/allure-results
+          allure_history: allure-history
+          keep_reports: 20
+
+      - name: Publish Allure Report
+        uses: peaceiris/actions-gh-pages@v3
+        if: always() && github.ref == 'refs/heads/main'
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: allure-history
+
+  # Job to run tests on Windows
+  test-windows:
+    name: Run Tests on Windows
+    runs-on: windows-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore and Build
+        run: dotnet build PlaywrightAutomation.sln --configuration Release
+
+      - name: Install Playwright browsers
+        run: pwsh src/PlaywrightAutomation.Tests/bin/Release/net8.0/playwright.ps1 install --with-deps
+
+      - name: Run Smoke tests
+        run: |
+          dotnet test src/PlaywrightAutomation.Tests `
+            --configuration Release `
+            --no-build `
+            --filter "Category=Smoke" `
+            --logger "trx" `
+            --results-directory ./TestResults
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results-windows
+          path: ./TestResults
